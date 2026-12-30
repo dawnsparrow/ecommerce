@@ -1,0 +1,145 @@
+<!doctype html>
+<html lang="zh">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
+<title>审批 · 跨境电商自动化</title>
+<style>
+  :root { --bg:#f4f5f7; --card:#fff; --ink:#1c2330; --sub:#6b7480; --line:#e3e6ea; --accent:#1f5fbf; --ok:#1e8e4e; --warn:#b8540a; --bad:#c0392b; }
+  @media (prefers-color-scheme: dark) { :root { --bg:#12151a; --card:#1b2028; --ink:#e8ebef; --sub:#9aa3ae; --line:#2b323c; --accent:#6ea4ff; --ok:#4cc27e; --warn:#f0a257; --bad:#ff7b6b; } }
+  * { box-sizing:border-box; }
+  body { margin:0; background:var(--bg); color:var(--ink); font:16px/1.55 system-ui,-apple-system,"PingFang SC","Microsoft YaHei",sans-serif; }
+  header { position:sticky; top:0; z-index:5; background:var(--card); border-bottom:1px solid var(--line); padding:12px 16px; display:flex; gap:12px; align-items:center; }
+  header h1 { font-size:17px; margin:0; font-weight:600; flex:1; overflow:hidden; text-overflow:ellipsis; white-space:nowrap; }
+  header a, .link { color:var(--accent); text-decoration:none; cursor:pointer; }
+  main { max-width:760px; margin:0 auto; padding:12px 16px 120px; }
+  .tabs { display:flex; gap:8px; margin:4px 0 12px; overflow-x:auto; }
+  .tabs button { flex:none; border:1px solid var(--line); background:var(--card); color:var(--ink); border-radius:999px; padding:6px 14px; font-size:14px; }
+  .tabs button.on { background:var(--accent); border-color:var(--accent); color:#fff; }
+  .card { background:var(--card); border:1px solid var(--line); border-radius:12px; padding:14px 16px; margin-bottom:12px; }
+  .row { display:flex; gap:10px; align-items:baseline; }
+  .row .t { flex:1; font-weight:600; overflow-wrap:anywhere; }
+  .sub { color:var(--sub); font-size:13px; }
+  .pill { flex:none; font-size:12px; padding:2px 9px; border-radius:999px; border:1px solid currentColor; white-space:nowrap; }
+  .s-awaiting_approval, .s-escalated { color:var(--warn); } .s-done { color:var(--ok); } .s-failed { color:var(--bad); } .s-other { color:var(--sub); }
+  h2 { font-size:14px; color:var(--sub); font-weight:600; margin:18px 0 8px; }
+  pre { white-space:pre-wrap; overflow-wrap:anywhere; font-family:inherit; font-size:14px; line-height:1.6; margin:0; }
+  .tablewrap { overflow-x:auto; } table { border-collapse:collapse; font-size:13px; white-space:nowrap; } td,th { border-bottom:1px solid var(--line); padding:6px 10px 6px 0; text-align:left; }
+  .grid { display:grid; grid-template-columns:repeat(auto-fill,minmax(104px,1fr)); gap:8px; }
+  .grid a { display:block; position:relative; } .grid img { width:100%; aspect-ratio:1; object-fit:cover; border-radius:8px; border:1px solid var(--line); display:block; }
+  .grid span { position:absolute; left:4px; bottom:4px; font-size:11px; background:rgba(0,0,0,.6); color:#fff; padding:1px 6px; border-radius:6px; }
+  .msg { border-top:1px solid var(--line); padding:10px 0; } .msg:first-child { border-top:0; } .msg b { font-size:13px; }
+  details summary { cursor:pointer; color:var(--accent); font-size:14px; }
+  .bar { position:fixed; left:0; right:0; bottom:0; background:var(--card); border-top:1px solid var(--line); padding:10px 16px calc(10px + env(safe-area-inset-bottom)); }
+  .bar .inner { max-width:760px; margin:0 auto; }
+  textarea { width:100%; min-height:44px; border:1px solid var(--line); border-radius:8px; padding:10px; font:inherit; background:var(--bg); color:var(--ink); }
+  .btns { display:flex; gap:8px; margin-top:8px; } .btns button { flex:1; border:0; border-radius:8px; padding:12px; font-size:16px; color:#fff; }
+  .b-ok { background:var(--ok); } .b-no { background:var(--bad); } .b-alt { background:var(--accent); } button:disabled { opacity:.5; }
+  .empty { text-align:center; color:var(--sub); padding:48px 0; } .err { color:var(--bad); }
+</style>
+</head>
+<body>
+<header><a id="back" href="#" hidden>‹ 返回</a><h1 id="title">审批</h1><a class="link" id="refresh">刷新</a></header>
+<main id="main"></main>
+<div class="bar" id="bar" hidden><div class="inner">
+  <textarea id="comment" placeholder="意见（打回、退回重做时必填）"></textarea>
+  <div class="btns" id="btns"></div>
+</div></div>
+<script>
+const STATUS = {pending:"待开始", in_progress:"执行中", in_review:"待审核", awaiting_approval:"待你批准", escalated:"已升级给你", done:"完成", failed:"失败", cancelled:"已取消"};
+const ROLES = {owner:"老板", system:"系统"};
+const PRODUCT_STATUS = {new:"新建", drafted:"草稿已写入妙手", publishing:"发布中", published:"已发布", publish_unconfirmed:"发布未确认", unlisted:"已下架"};
+const DELIST_STATUS = {queued:"已批准，等待下架", running:"正在下架", waiting_login:"待登录 Shopee", retry:"等待重试", blocked:"下架执行暂停", confirmed:"已确认下架"};
+const $ = (id) => document.getElementById(id);
+const esc = (s) => String(s ?? "").replace(/[&<>"]/g, (c) => ({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;"}[c]));
+const pill = (s) => `<span class="pill s-${["awaiting_approval","escalated","done","failed"].includes(s) ? s : "other"}">${esc(STATUS[s] || s)}</span>`;
+const taskPill = (task) => {
+  const state = task.type === "ops.delist" && task.status === "done" && task.payload.execution?.state;
+  return state ? `<span class="pill s-other">${esc(DELIST_STATUS[state] || state)}</span>` : pill(task.status);
+};
+const when = (t) => new Date(t).toLocaleString("zh-CN", {month:"numeric", day:"numeric", hour:"2-digit", minute:"2-digit"});
+let filter = "todo";
+
+async function api(path, options) {
+  const res = await fetch(path, options);
+  if (res.status === 401) { location.href = "/m/login"; throw new Error("需要登录"); }
+  const data = await res.json().catch(() => ({}));
+  if (!res.ok) throw new Error(data.detail || `请求失败（${res.status}）`);
+  return data;
+}
+
+function summaryHtml(text) {
+  // 交付物里用“ | ”分隔的连续几行按表格显示，其余原样
+  const lines = text.split("\n"); let out = "", table = [];
+  const flush = () => { if (table.length > 1) { out += '<div class="tablewrap"><table>' + table.map((r, i) => "<tr>" + r.map((c) => `<${i ? "td" : "th"}>${esc(c)}</${i ? "td" : "th"}>`).join("") + "</tr>").join("") + "</table></div>"; } else if (table.length) { out += `<pre>${esc(table[0].join(" | "))}</pre>`; } table = []; };
+  for (const line of lines) { if (line.includes(" | ")) table.push(line.split(" | ")); else { flush(); out += `<pre>${esc(line) || " "}</pre>`; } }
+  flush(); return out;
+}
+
+async function showList() {
+  $("back").hidden = true; $("bar").hidden = true; $("title").textContent = "审批";
+  const query = filter === "todo" ? "/api/approvals" : filter === "failed" ? "/api/tasks?status=failed" : "/api/tasks?limit=60";
+  const tasks = await api(query);
+  const tabs = [["todo","待我处理"],["failed","失败"],["all","全部任务"]].map(([k, label]) => `<button class="${k === filter ? "on" : ""}" data-f="${k}">${label}</button>`).join("");
+  const cards = tasks.map((t) => `<a class="card" style="display:block;color:inherit;text-decoration:none" href="#task/${t.id}">
+      <div class="row"><span class="t">${esc(t.title)}</span>${taskPill(t)}</div>
+      <div class="sub">#${t.id} · ${esc(t.platform || "通用")} · ${when(t.updated_at)}</div></a>`).join("");
+  $("main").innerHTML = `<div class="tabs">${tabs}</div>` + (cards || `<div class="empty">${filter === "todo" ? "没有等你处理的任务" : "没有任务"}</div>`);
+  document.querySelectorAll(".tabs button").forEach((b) => b.onclick = () => { filter = b.dataset.f; showList().catch(fail); });
+}
+
+async function showTask(id) {
+  const [task, roles, children] = await Promise.all([api(`/api/tasks/${id}`), api("/api/roles"), api(`/api/tasks?parent_id=${id}`)]);
+  roles.forEach((r) => ROLES[r.key] = r.name);
+  $("back").hidden = false; $("back").href = task.parent_id ? `#task/${task.parent_id}` : "#"; $("title").textContent = `#${task.id} ${task.title}`;
+  let html = `<div class="card"><div class="row"><span class="t">${esc(task.title)}</span>${taskPill(task)}</div>
+    <div class="sub">执行：${task.type === "ops.delist" ? "项目后台" : esc(ROLES[task.assignee_role] || task.assignee_role)}${task.reviewer_role ? " · 审核：" + esc(ROLES[task.reviewer_role] || task.reviewer_role) : ""} · 已打回 ${task.rounds_used}/${task.max_rounds} 次</div>
+    ${task.type === "ops.delist" && task.payload.execution?.detail ? `<p>${esc(task.payload.execution.detail)}</p>` : ""}
+    ${task.error ? `<p class="err">${esc(task.error)}</p>` : ""}</div>`;
+  if (task.payload.product_id) {
+    const p = await api(`/api/products/${task.payload.product_id}`);
+    const shown = new Set(); const imgs = p.images.filter((i) => i.out_path && i.status !== "dropped" && !shown.has(i.out_path) && shown.add(i.out_path));
+    html += `<h2>商品</h2><div class="card"><div class="sub">${esc(PRODUCT_STATUS[p.status] || p.status)} · <a class="link" href="${esc(p.source_url)}" target="_blank" rel="noopener">1688 货源</a></div>
+      <div>${esc(p.listing.title || p.source_title)}</div>
+      ${p.listing.price_min ? `<div class="sub">售价 ${p.listing.price_min}–${p.listing.price_max} · 最低每单利润 ${p.listing.profit_min}</div>` : ""}</div>`;
+    if (imgs.length) html += `<h2>成品图（点开看大图）</h2><div class="grid">` + imgs.map((i) => `<a href="/api/images/${i.id}/file" target="_blank"><img loading="lazy" src="/api/images/${i.id}/file" alt=""><span>${i.role === "main" ? "主图" : esc(i.color_name || "颜色")}</span></a>`).join("") + "</div>";
+  }
+  const artifact = task.artifacts.filter((a) => a.kind === "deliverable").pop();
+  if (artifact) html += `<h2>交付物（第 ${artifact.version} 版）</h2><div class="card">${summaryHtml(artifact.content)}</div>`;
+  if (children.length) html += `<h2>子任务</h2>` + children.map((c) => `<a class="card" style="display:block;color:inherit;text-decoration:none" href="#task/${c.id}"><div class="row"><span class="t">${esc(c.title)}</span>${pill(c.status)}</div></a>`).join("");
+  const recent = task.messages.slice(-3), older = task.messages.slice(0, -3);
+  const msg = (m) => `<div class="msg"><b>${esc(ROLES[m.author] || m.author)}</b> <span class="sub">${when(m.created_at)}</span><pre>${esc(m.content)}</pre></div>`;
+  html += `<h2>讨论记录</h2><div class="card">${older.length ? `<details><summary>更早的 ${older.length} 条</summary>${older.map(msg).join("")}</details>` : ""}${recent.map(msg).join("") || '<span class="sub">还没有记录</span>'}</div>`;
+  $("main").innerHTML = html;
+
+  const actions = { awaiting_approval: [["owner_approve","批准","b-ok"],["owner_reject","打回","b-no"]], escalated: [["owner_approve","直接通过","b-ok"],["owner_reject","打回重做","b-no"]],
+                    done: [["reopen","退回重做","b-alt"]], failed: [["retry","重试","b-alt"],["cancel","取消任务","b-no"]] }[task.status] || [["comment","发表意见","b-alt"]];
+  if (task.type === "ops.delist" && task.status !== "awaiting_approval") {
+    $("bar").hidden = true;
+    return;
+  }
+  $("bar").hidden = false; $("comment").value = "";
+  $("btns").innerHTML = actions.map(([a, label, cls]) => `<button class="${cls}" data-a="${a}">${label}</button>`).join("");
+  document.querySelectorAll("#btns button").forEach((b) => b.onclick = () => act(task, b.dataset.a, b.textContent).catch(fail));
+}
+
+async function act(task, action, label) {
+  const comment = $("comment").value.trim();
+  if (["owner_reject","reopen","comment"].includes(action) && !comment) { alert("请先写下意见，执行人要照着改。"); return; }
+  if (action === "owner_approve" && task.type === "listing" && !confirm("批准后会立即向店铺发布这个商品。确定吗？")) return;
+  if (action === "owner_approve" && task.type === "ops.delist" &&
+      !confirm(`批准后，后台将自动下架「${task.payload.approved_title}」\n${task.payload.seller_label} · 商品 ID ${task.payload.shop_item_id}`)) return;
+  if (action === "cancel" && !confirm("确定取消这个任务吗？")) return;
+  document.querySelectorAll("#btns button").forEach((b) => b.disabled = true);
+  const json = {method:"POST", headers:{"Content-Type":"application/json"}};
+  if (action === "comment") await api(`/api/tasks/${task.id}/comments`, {...json, body: JSON.stringify({content: comment})});
+  else await api(`/api/tasks/${task.id}/actions`, {...json, body: JSON.stringify({action, comment})});
+  await showTask(task.id);
+}
+
+function fail(error) { $("main").insertAdjacentHTML("afterbegin", `<div class="card err">${esc(error.message)}</div>`); document.querySelectorAll("#btns button").forEach((b) => b.disabled = false); }
+function route() { const m = location.hash.match(/^#task\/(\d+)/); (m ? showTask(m[1]) : showList()).catch(fail); window.scrollTo(0, 0); }
+$("refresh").onclick = route; window.onhashchange = route; route();
+</script>
+</body>
+</html>

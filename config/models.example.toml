@@ -1,0 +1,25 @@
+[default]
+backend = "external"
+
+[roles.listing_reviewer]
+backend = "agent"
+provider = "codex"
+model = ""
+effort = "medium"
+
+[roles.image_qc]
+backend = "agent"
+provider = "codex"
+model = ""
+effort = "medium"
+
+[roles.selection_reviewer]
+backend = "agent"
+provider = "codex"
+model = ""
+effort = "high"
+
+[commands]
+claude = "claude"
+codex = "codex"
+opencode = "opencode"

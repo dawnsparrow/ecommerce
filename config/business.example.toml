@@ -1,0 +1,68 @@
+# 仅供测试。请在私有 business.toml 中核实店铺、物流、费用和定价设置。
+[shopee_tw]
+seller_center_shop_label = "台湾虾皮 / demo-shop"
+seller_center_browser_profile = "Profile 1"
+currency = "TWD"
+publish_use_miaoshou_setting = true
+logistics_channel_ids = [38010, 38011, 38012, 38018, 38020]
+image_size = 800
+max_images = 9
+image_text_mode = "overlay"
+title_max_length = 60
+option_name_max_length = 20
+exchange_rate = 5.0
+commission_rate = 0.10
+transaction_fee_rate = 0.03
+other_fee_rate = 0.02
+domestic_shipping_cny = 4
+forwarder_fee_cny = 2
+target_margin = 0.2
+
+[shopee_tw.hidden_fee.general]
+tiers = [
+    { up_to_g = 500, fee = 25 },
+    { up_to_g = 1000, fee = 55 },
+    { up_to_g = 1500, fee = 95 },
+    { up_to_g = 2000, fee = 135 },
+    { up_to_g = 2500, fee = 185 },
+]
+over_step_g = 500
+over_step_fee = 60
+
+[shopee_tw.hidden_fee.special]
+tiers = [
+    { up_to_g = 500, fee = 45 },
+    { up_to_g = 1000, fee = 85 },
+    { up_to_g = 1500, fee = 135 },
+    { up_to_g = 2000, fee = 185 },
+    { up_to_g = 2500, fee = 245 },
+]
+over_step_g = 500
+over_step_fee = 70
+
+[shopee_tw.miaoshou_formula]
+miaoshou_rate = 5.0
+multiplier = 1
+add = 0
+subtract = 0
+discount = 0.75
+
+[shopee_tw.platform_price]
+market_exchange_rate = 5.0
+site_ratio = 1.0
+fee_rate = 0.30
+extra_fixed = 40
+
+[shopee_tw.fulfillment]
+auto_purchase_enabled = false
+forwarder_name = "示例物流"
+forwarder_address_keyword = "测试仓库"
+actionable_platform_statuses = ["READY_TO_SHIP", "PROCESSED"]
+max_quantity_per_item = 3
+max_cost_cny = 150.0
+min_profit_cny = 0.0
+min_order_age_minutes = 0
+block_on_buyer_message = true
+auto_apply_waybill = false
+auto_push_forwarder = false
+auto_mark_shipped = false

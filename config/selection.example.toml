@@ -1,0 +1,15 @@
+# 示例筛选条件，实际选品请在私有配置中设置。
+[shopee_tw]
+price_min = 100
+price_max = 700
+monthly_sales_min = 10
+listed_within_days = 180
+overseas_shops_only = false
+pages_per_keyword = 1
+max_keywords = 5
+max_candidates = 6
+keywords = ["筆袋", "書籤"]
+rules = """
+优先选择规格明确、便于运输的普通商品。
+不能选的商品包括侵权、受限品和缺少必要资质的商品。
+"""
